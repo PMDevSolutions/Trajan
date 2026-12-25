@@ -42,6 +42,24 @@ pnpm build && pnpm smoke   # launch the built app once and check it reaches its 
 pnpm package      # build an installer for this machine into dist/
 ```
 
+## Installers and releases
+
+`.github/workflows/installers.yml` builds a Windows installer, two macOS disk images (Apple
+silicon and Intel) and a Linux AppImage. It runs as a dry run on pull requests that touch the
+packaging, and by hand:
+
+```bash
+gh workflow run installers.yml                  # build only; installers are kept as artifacts
+gh workflow run installers.yml -f tag=v0.1.0    # build, then attach to the DRAFT release v0.1.0
+```
+
+Releases here are immutable once published, so the order is: create a draft release, let the
+workflow attach the installers, check them, publish the draft by hand. The workflow never
+publishes.
+
+The builds are unsigned. Windows shows a SmartScreen warning (More info, then Run anyway), and
+macOS refuses the app until it is allowed under System Settings, Privacy & Security.
+
 The app works on a toolkit project that is already on disk (a Flavian, Aurelius or Vespasian
 checkout): it finds one from the folder it is started in, or asks for the folder.
 

@@ -1,0 +1,184 @@
+name: Installers
+
+# Builds the desktop installers: a Windows NSIS installer, two macOS disk images (Apple silicon
+# and Intel) and a Linux AppImage. The app version is the one in package.json.
+#
+# How it runs:
+#
+#   pull_request       → when a pull request changes what a package build depends on. Builds
+#                        everything and keeps the installers as workflow artifacts. Nothing is
+#                        attached to a release.
+#   workflow_dispatch  → manual. With a tag whose release is still a DRAFT: build, then attach
+#                        the installers to that draft:
+#                          gh workflow run installers.yml -f tag=v0.1.0
+#                        Without a tag: the same dry run as a pull request.
+#
+# It never publishes. This repository has immutable releases, so nothing can be attached to a
+# release once it is published: create a draft release, let this workflow attach the installers,
+# check them, and publish the draft by hand. A published tag is refused with a clear message.
+#
+# Builds are unsigned (electron-builder.cjs), so Windows and macOS warn on first launch.
+
+on:
+  pull_request:
+    paths:
+      - 'electron-builder.cjs'
+      - 'electron.vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/**'
+      - 'src/main/**'
+      - 'src/preload/**'
+      - '.github/workflows/installers.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a DRAFT release to attach the installers to (e.g. v0.1.0). Leave empty to build only and keep the installers as workflow artifacts."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.event.pull_request.number || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the release is a draft
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse a missing or published release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
+            echo "::error::No release found for tag $TAG. Create a draft release for it first."
+            exit 1
+          fi
+          if [ "$draft" != "true" ]; then
+            echo "::error::Release $TAG is already published. Releases here are immutable once published, so nothing can be attached to it."
+            exit 1
+          fi
+          echo "Release $TAG is a draft; installers will be attached to it. It stays a draft."
+
+  build:
+    name: Installer (${{ matrix.os }})
+    needs: check
+    # Run on a dry run (check skipped) and after a passed check; never after a failed one.
+    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifacts: dist/*.dmg
+            # One disk image per architecture: Apple silicon and Intel.
+            builder_args: --x64 --arm64
+          - os: windows-latest
+            artifacts: dist/*.exe
+            builder_args: ""
+          - os: ubuntu-latest
+            artifacts: dist/*.AppImage
+            builder_args: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # With a tag, build the commit the draft release points at; otherwise the triggering ref.
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        # side-effects-cache off so a postinstall recorded by a skip-binary install (ci.yml)
+        # can never be replayed here without Electron's binary.
+        run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+
+      - name: Ensure Electron binary present
+        run: |
+          ELECTRON_DIR="$(node -e "console.log(require('path').dirname(require.resolve('electron/package.json')))")"
+          if [ ! -f "$ELECTRON_DIR/path.txt" ] || [ ! -e "$ELECTRON_DIR/dist" ]; then
+            echo "Electron binary missing: running its install script"
+            (cd "$ELECTRON_DIR" && node install.js)
+          fi
+
+      - name: Install Electron runtime libraries and Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          pnpm exec playwright install-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: Smoke test (the built app launches, on this operating system)
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum pnpm smoke
+          else
+            pnpm smoke
+          fi
+
+      - name: Package the installer
+        # --publish never: attaching to the draft release below is the only upload. No signing
+        # identity is looked up (no certificates; see electron-builder.cjs).
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm exec electron-builder --publish never ${{ matrix.builder_args }}
+
+      - name: List installers
+        run: ls -la dist
+
+      - name: Keep installers as workflow artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trajan-${{ runner.os }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+
+  attach:
+    name: Attach installers to the draft release
+    # Only with a tag, and only when every platform built.
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Attach, and leave the release a draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        # --clobber so a re-run replaces assets a previous attempt left on the draft.
+        run: |
+          set -euo pipefail
+          ls -la installers
+          gh release upload "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --clobber
+          {
+            echo "Attached to draft release $TAG (not published):"
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"

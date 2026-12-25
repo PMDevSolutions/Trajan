@@ -86,10 +86,8 @@ of scope for the zero-behaviour-change manifest seam:
   `wordpress-local.sh`") still lives in the components. The *operational* catalog
   (scripts, commands, parsers, markers, links, chooser copy) is in the manifest; the
   remaining prose is presentation and will follow.
-- **Build identity** — the installer's product name, app id and Linux executable name come
-  from `GUI_PRODUCT` at package time (`build-identity.cjs`, read by `electron-builder.cjs`);
-  unset means Flavian. The window title and the smoke test follow the active manifest. The
-  settings file name and the `FLAVIAN_*` environment overrides still say Flavian.
+- **Build identity** — there is one build, named Trajan (`electron-builder.cjs`), for every
+  toolkit. The `FLAVIAN_DEBUG` and `FLAVIAN_BASH` environment overrides keep their names.
 
 ## Map
 
