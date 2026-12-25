@@ -2,19 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import { createPipelineRun } from '../../../src/core/pipelines/pipeline-run';
 import { CommandBuilder } from '../../../src/core/shell/command-builder';
 import { flavianManifest } from '../../../src/shared/product/flavian';
 import type { ShellResolver } from '../../../src/core/shell/shell-resolver';
 import type { ProcessEvent, ProcessRunner } from '../../../src/core/process/runner-types';
 
-// The app against the real project scripts (not fakes): the contract between
-// packages/gui and scripts/init that Trajan #7 broke.
+// The app against Flavian's real project scripts (not fakes): the contract between this app
+// and Flavian's scripts/init that Trajan #7 broke. It needs a Flavian checkout, named by
+// FLAVIAN_CHECKOUT; CI checks one out at a pinned tag (.github/workflows/ci.yml). Without it
+// the test is skipped, and says so.
 
-const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
+const FLAVIAN_CHECKOUT = process.env.FLAVIAN_CHECKOUT ?? '';
+const REPO_ROOT = resolve(FLAVIAN_CHECKOUT);
 const CANVA_EXPORT = join(REPO_ROOT, 'tests/fixtures/canva/landing');
+const skip =
+  FLAVIAN_CHECKOUT === '' ? 'set FLAVIAN_CHECKOUT to a Flavian checkout to run this contract test' : false;
 
 // A project that is already set up. None of these values match .env.example or
 // the slug of the design being converted.
@@ -37,7 +41,7 @@ const neverSpawns: ProcessRunner = {
   },
 };
 
-test('Convert design → Canva builds the theme and leaves the project .env alone', async (t) => {
+test('Convert design → Canva builds the theme and leaves the project .env alone', { skip }, async (t) => {
   const project = await mkdtemp(join(tmpdir(), 'gui-canva-'));
   t.after(() => rm(project, { recursive: true, force: true }));
   for (const item of ['.env.example', '.claude/templates/theme', 'scripts/init', 'scripts/canva-fse']) {

@@ -82,7 +82,7 @@ test('every registered product has a build identity named after its manifest', (
 
 // The Linux packager names the binary after linux.executableName, then the top-level
 // executableName, and otherwise after the package name with path separators stripped and
-// lowercased (app-builder-lib/src/linuxPackager.ts): "@flavian/gui" becomes "@flaviangui".
+// lowercased (app-builder-lib/src/linuxPackager.ts): a scoped "@flavian/gui" becomes "@flaviangui".
 function linuxExecutableName(): string {
   const explicit = config.linux?.executableName ?? config.executableName;
   return explicit ?? pkg.name.replace(/[/\\]/g, '').toLowerCase();

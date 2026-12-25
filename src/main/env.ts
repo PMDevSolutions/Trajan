@@ -7,7 +7,7 @@ import { loadSettings } from './settings';
 /**
  * Resolve the project to open at startup for the active product:
  *   1. the last-used project saved in settings (the installed-app path), if still valid;
- *   2. otherwise locate the repo by walking up from the app path (dev: packages/gui)
+ *   2. otherwise locate the repo by walking up from the app path
  *      and then the launch cwd.
  *
  * Detection criteria (markers, package name) come from the manifest, so this stays

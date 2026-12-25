@@ -85,8 +85,7 @@ of scope for the zero-behaviour-change manifest seam:
 - **Build identity** — the installer's product name, app id and Linux executable name come
   from `GUI_PRODUCT` at package time (`build-identity.cjs`, read by `electron-builder.cjs`);
   unset means Flavian. The window title and the smoke test follow the active manifest. The
-  package name (`@flavian/gui`), the settings file name and the `FLAVIAN_*` environment
-  overrides still say Flavian; they change when the engine moves to the Trajan repository.
+  settings file name and the `FLAVIAN_*` environment overrides still say Flavian.
 
 ## Map
 

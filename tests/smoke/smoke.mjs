@@ -2,7 +2,7 @@
 // the shell and reaches a usable view (the Prerequisites/setup view or the project
 // gate). Requires `electron-vite build` to have produced out/ first.
 //
-// Run: pnpm --filter @flavian/gui build && pnpm --filter @flavian/gui smoke
+// Run: pnpm build && pnpm smoke
 // In headless CI (Linux), wrap with `xvfb-run`. The script runs under tsx (see the `smoke`
 // script) so it can read what to expect from the active product manifest.
 import { _electron as electron } from 'playwright';

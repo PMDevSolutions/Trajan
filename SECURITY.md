@@ -4,8 +4,8 @@
 
 Trajan has no release yet. Once it ships, the latest release is the supported one.
 
-Until the engine moves here, the desktop app's code lives in Flavian's `packages/gui`. Report a
-problem in that code through [Flavian's security policy](https://github.com/PMDevSolutions/Flavian/security/policy).
+The desktop app's code is in this repository. Flavian and Aurelius still ship their own builds of
+it; report a problem in one of those through that repository's security policy.
 
 ## Reporting a vulnerability
 

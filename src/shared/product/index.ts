@@ -7,7 +7,7 @@
  *
  * ── Extension point ─────────────────────────────────────────────────────────────
  * Adding a product is:
- *   1. author packages/gui/src/shared/product/<product>.ts (another ProductManifest);
+ *   1. author src/shared/product/<product>.ts (another ProductManifest);
  *   2. register it in PRODUCTS below;
  *   3. flip ACTIVE_PRODUCT_ID (or, for the unified Trajan app, choose it at runtime, #188).
  * No engine/core/renderer change is required for screens that already have a panel in

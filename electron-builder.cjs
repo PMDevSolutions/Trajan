@@ -1,5 +1,5 @@
 // Packaging config. Build installers locally with:
-//   pnpm --filter @flavian/gui package      (electron-vite build && electron-builder)
+//   pnpm package      (electron-vite build && electron-builder)
 //
 // The GUI operates on a project directory on disk: it locates the repo markers (or you point
 // it at a folder) and writes themes, .env, and conversion output there. So the app bundle
@@ -35,7 +35,8 @@ module.exports = {
   linux: {
     target: 'AppImage',
     // electron-builder 26.8+ refuses the default Linux binary name, which it derives from the
-    // package name ("@flavian/gui" becomes "@flaviangui", and "@" fails its AppImage path check).
+    // package name (a scoped name such as "@flavian/gui" becomes "@flaviangui", and "@" fails its
+    // AppImage path check).
     // Set it here, under linux, so macOS and Windows keep productName (Flavian.app, Flavian.exe).
     executableName: identity.executableName,
     category: 'Development',

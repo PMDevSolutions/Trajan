@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The orchestration core is pure Node/TypeScript and the tests run headless: no Electron
+    # window is launched, so this job needs no display server.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # 22: the test script uses `node --test` with globs, and package.json asks for >=22.12.
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        # Skip the ~100 MB Electron binary: typecheck needs only the bundled types and the
+        # unit tests never launch Electron. side-effects-cache off: otherwise pnpm records
+        # electron's skipped (empty) postinstall into the store, the store is cached keyed on
+        # the lockfile, and the smoke job restores an electron without its binary.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Check out Flavian for the Canva contract test
+        # tests/core/pipelines/canva-conversion.test.mts runs the app against Flavian's real
+        # setup scripts. Pinned to a release so a change in Flavian cannot fail this repository
+        # by surprise; raise the tag when the contract is meant to move.
+        env:
+          FLAVIAN_TAG: v2.2.8
+        run: git clone --quiet --depth 1 --branch "$FLAVIAN_TAG" https://github.com/PMDevSolutions/Flavian.git "$RUNNER_TEMP/flavian"
+
+      - name: Unit tests
+        env:
+          FLAVIAN_CHECKOUT: ${{ runner.temp }}/flavian
+        run: pnpm test
+
+  smoke:
+    name: Smoke test (the built app launches)
+    # Launches the built Electron app under Xvfb and checks it reaches its first view.
+    # Separate job because it needs the Electron binary and a display.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        # No ELECTRON_SKIP_BINARY_DOWNLOAD here: the smoke test needs the real binary.
+        run: pnpm install --frozen-lockfile
+
+      - name: Ensure Electron binary present
+        # Repairs a store cache poisoned by a skip-binary install (see the checks job): if
+        # electron's postinstall was replayed without its dist/, run its install script.
+        run: |
+          ELECTRON_DIR="$(node -e "console.log(require('path').dirname(require.resolve('electron/package.json')))")"
+          if [ ! -f "$ELECTRON_DIR/path.txt" ] || [ ! -e "$ELECTRON_DIR/dist" ]; then
+            echo "Electron binary missing: running its install script"
+            (cd "$ELECTRON_DIR" && node install.js)
+          fi
+
+      - name: Install Electron runtime libraries and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          pnpm exec playwright install-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: Smoke test
+        run: xvfb-run --auto-servernum pnpm smoke
