@@ -55,68 +55,69 @@ function Shell({ productId }: { productId: string }) {
   const projectName =
     valid && project ? (project.root.split(/[\\/]/).pop() ?? project.root) : null;
 
-  if (choosingToolkit) {
-    return (
-      <ProductPicker
-        current={productId}
-        onChoose={chooseProduct}
-        onCancel={() => setChoosingToolkit(false)}
-      />
-    );
-  }
-
   const Panel = SCREEN_PANELS[view];
 
+  // The picker covers the shell instead of replacing it: the panel stays mounted, so a task
+  // that is running keeps its output and its Cancel button when the user comes back.
   return (
-    <div className="app">
-      <nav className="sidebar">
-        <div className="brand">{APP_NAME}</div>
-        <div className="toolkit-info">
-          <span>
-            Toolkit: <strong className="toolkit-name">{activeManifest.displayName}</strong>
-          </span>
-          <button type="button" className="link-btn" onClick={() => setChoosingToolkit(true)}>
-            Change…
-          </button>
-        </div>
-        <ul className="nav">
-          {VIEWS.map((v) => (
-            <li
-              key={v.id}
-              className={`nav-item${view === v.id ? ' active' : ''}${valid ? '' : ' disabled'}`}
-              onClick={() => valid && setView(v.id)}
-            >
-              {v.label}
-            </li>
-          ))}
-        </ul>
-        <div className="project-info">
-          {valid && project ? (
-            <>
-              <span title={project.root}>Project: {projectName}</span>
-              <button type="button" className="link-btn" onClick={chooseProject}>
-                Change…
-              </button>
-            </>
-          ) : (
-            <button type="button" className="link-btn" onClick={chooseProject}>
-              Choose project…
+    <>
+      {choosingToolkit && (
+        <ProductPicker
+          current={productId}
+          onChoose={chooseProduct}
+          onCancel={() => setChoosingToolkit(false)}
+        />
+      )}
+      <div className="app" hidden={choosingToolkit}>
+        <nav className="sidebar">
+          <div className="brand">{APP_NAME}</div>
+          <div className="toolkit-info">
+            <span>
+              Toolkit: <strong className="toolkit-name">{activeManifest.displayName}</strong>
+            </span>
+            <button type="button" className="link-btn" onClick={() => setChoosingToolkit(true)}>
+              Change…
             </button>
+          </div>
+          <ul className="nav">
+            {VIEWS.map((v) => (
+              <li
+                key={v.id}
+                className={`nav-item${view === v.id ? ' active' : ''}${valid ? '' : ' disabled'}`}
+                onClick={() => valid && setView(v.id)}
+              >
+                {v.label}
+              </li>
+            ))}
+          </ul>
+          <div className="project-info">
+            {valid && project ? (
+              <>
+                <span title={project.root}>Project: {projectName}</span>
+                <button type="button" className="link-btn" onClick={chooseProject}>
+                  Change…
+                </button>
+              </>
+            ) : (
+              <button type="button" className="link-btn" onClick={chooseProject}>
+                Choose project…
+              </button>
+            )}
+          </div>
+        </nav>
+        <main className="content" key={project?.root ?? 'none'}>
+          {!valid ? (
+            <ProjectGate
+              productName={activeManifest.displayName}
+              markers={activeManifest.project.markers}
+              reason={project?.reason}
+              onChoose={chooseProject}
+            />
+          ) : (
+            <Panel />
           )}
-        </div>
-      </nav>
-      <main className="content" key={project?.root ?? 'none'}>
-        {!valid ? (
-          <ProjectGate
-            productName={activeManifest.displayName}
-            markers={activeManifest.project.markers}
-            reason={project?.reason}
-            onChoose={chooseProject}
-          />
-        ) : (
-          <Panel />
-        )}
-      </main>
-    </div>
+        </main>
+      </div>
+    </>
   );
 }

@@ -44,6 +44,11 @@ body {
   height: 100vh;
 }
 
+/* While the toolkit picker is open the shell stays mounted, out of sight. */
+.app[hidden] {
+  display: none;
+}
+
 /* Sidebar */
 .sidebar {
   background: var(--bg-elev);
