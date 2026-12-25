@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { activeManifest, getScreen, soleStep, supportsInitForm } from '../../shared/product';
+import { getScreen, soleStep, supportsInitForm } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import type { InitInput, MultisiteMode, ThemeStarter } from '../../shared/types/init';
 import { bridge } from '../api/bridge';
 import { useInit } from '../hooks/useInit';

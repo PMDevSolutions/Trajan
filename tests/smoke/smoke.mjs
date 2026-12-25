@@ -1,45 +1,86 @@
-// Packaged-build smoke test: launch the built Electron app and assert it boots to
-// the shell and reaches a usable view (the Prerequisites/setup view or the project
-// gate). Requires `electron-vite build` to have produced out/ first.
+// Built-app smoke test: launch the built Electron app as a first launch, choose a toolkit in
+// the picker, and check the shell that opens and that the choice is remembered. It uses a
+// toolkit other than the default on purpose: the default is what an unwired picker would show.
+// Requires `electron-vite build` to have produced out/ first.
 //
 // Run: pnpm build && pnpm smoke
 // In headless CI (Linux), wrap with `xvfb-run`. The script runs under tsx (see the `smoke`
-// script) so it can read what to expect from the active product manifest.
+// script) so it can read what to expect from the product manifests.
 import { _electron as electron } from 'playwright';
 import { strict as assert } from 'node:assert';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electronLaunchArgs, electronLaunchEnv } from '../../scripts/launch-flags.mjs';
-import { activeManifest, getScreen } from '../../src/shared/product/index.ts';
-
-const { displayName } = activeManifest;
-const firstScreen = getScreen(activeManifest, activeManifest.screens[0].id).navLabel;
+import { APP_NAME, PRODUCTS, getScreen } from '../../src/shared/product/index.ts';
 
 const mainPath = fileURLToPath(new URL('../../out/main/index.js', import.meta.url));
 
+// A profile of its own, so every run is a first launch whatever this machine chose before.
+const userData = await mkdtemp(join(tmpdir(), 'trajan-smoke-'));
+
 // Linux gets --ozone-platform=x11 and the environment loses ELECTRON_RUN_AS_NODE, the same
 // way the dev runner starts the app (scripts/launch-flags.mjs, issue #190).
-const app = await electron.launch({
-  args: [...electronLaunchArgs(process.platform), mainPath],
-  env: electronLaunchEnv(process.env),
-});
-try {
+const launch = () =>
+  electron.launch({
+    args: [...electronLaunchArgs(process.platform), `--user-data-dir=${userData}`, mainPath],
+    env: electronLaunchEnv(process.env),
+  });
+
+/** The app's window once its shell or its picker is on screen. */
+async function firstView(app) {
   const win = await app.firstWindow();
   await win.waitForLoadState('domcontentloaded');
+  await win.waitForSelector('.gate, .sidebar', { timeout: 30_000 });
+  return win;
+}
 
-  // The shell always renders the product's name as its brand; content is either the first
-  // screen (when a project is found) or the "Open a <product> project" gate.
-  await win.waitForSelector('.brand', { timeout: 30_000 });
-  const brand = ((await win.textContent('.brand')) ?? '').trim();
-  assert.equal(brand, displayName, 'app shell (brand) did not render the active product');
-  assert.equal(await win.title(), displayName, 'the window is not titled after the active product');
+const toolkit = PRODUCTS.vespasian;
+const firstScreen = getScreen(toolkit, toolkit.screens[0].id).navLabel;
 
+let app = await launch();
+try {
+  // A first launch: nothing is chosen, so there is only the picker, listing every toolkit.
+  let win = await firstView(app);
+  assert.equal(await win.title(), APP_NAME, 'a first launch is titled after the app alone');
+  assert.equal(await win.locator('.sidebar').count(), 0, 'the shell must wait for a choice');
+  const offered = await win.locator('.picker-item strong').allTextContents();
+  assert.deepEqual(offered, Object.values(PRODUCTS).map((p) => p.displayName));
+
+  // Choosing one reloads the window into that toolkit's shell: its screens in the nav, and
+  // either its first screen (a project was found) or the "Open a <toolkit> project" gate.
+  await win.getByRole('button', { name: toolkit.displayName }).click();
+  await win.waitForSelector('.sidebar', { timeout: 30_000 });
+  assert.equal(((await win.textContent('.brand')) ?? '').trim(), APP_NAME);
+  assert.equal(((await win.textContent('.toolkit-name')) ?? '').trim(), toolkit.displayName);
+  assert.equal(await win.title(), `${APP_NAME} · ${toolkit.displayName}`);
+  assert.deepEqual(
+    await win.locator('.nav-item').allTextContents(),
+    toolkit.screens.map((s) => s.navLabel),
+  );
   const body = (await win.textContent('body')) ?? '';
   assert.ok(
-    body.includes(firstScreen) || body.includes(`Open a ${displayName} project`),
-    `expected the setup view (${firstScreen}) or the project gate`,
+    body.includes(`Open a ${toolkit.displayName} project`) || body.includes(firstScreen),
+    `expected the project gate or the first screen (${firstScreen})`,
   );
 
-  console.log('smoke: GUI launched and reached the setup view');
+  // The choice is saved, so the next launch opens straight into the same toolkit.
+  await app.close();
+  const saved = JSON.parse(await readFile(join(userData, 'trajan-settings.json'), 'utf8'));
+  assert.equal(saved.productId, toolkit.id);
+  app = await launch();
+  win = await firstView(app);
+  assert.equal(((await win.textContent('.toolkit-name')) ?? '').trim(), toolkit.displayName);
+
+  // "Change…" brings the picker back with the toolkit in use marked, and Cancel leaves it.
+  await win.locator('.toolkit-info .link-btn').click();
+  assert.equal(((await win.textContent('.picker-item.current strong')) ?? '').trim(), toolkit.displayName);
+  await win.getByRole('button', { name: 'Cancel' }).click();
+  await win.waitForSelector('.sidebar');
+
+  console.log(`smoke: first launch showed the picker, ${toolkit.displayName} opened, and the choice was remembered`);
 } finally {
   await app.close();
+  await rm(userData, { recursive: true, force: true });
 }

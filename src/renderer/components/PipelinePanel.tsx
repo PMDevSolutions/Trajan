@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { activeManifest, getScreen, getStep, hasStep } from '../../shared/product';
+import { getScreen, getStep, hasStep } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import { firstInputError, initialValues } from '../../shared/product/step-inputs';
 import { bridge } from '../api/bridge';
 import { usePipeline } from '../hooks/usePipeline';

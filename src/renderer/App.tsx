@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { activeManifest, type ScreenId } from '../shared/product';
+import { APP_NAME, type ScreenId } from '../shared/product';
 import type { ProjectRef } from '../shared/types/project';
+import { activeManifest, chosenProductId } from './active-product';
 import { bridge } from './api/bridge';
+import { ProductPicker } from './components/ProductPicker';
 import { ProjectGate } from './components/ProjectGate';
 import { SCREEN_PANELS } from './screen-panels';
 
-// The shell is generic: the brand and the nav come from the active manifest, not
-// from hard-coded Flavian specifics, and SCREEN_PANELS maps each screen id to its panel.
+// The shell is generic: the nav comes from the chosen toolkit's manifest, and SCREEN_PANELS
+// maps each screen id to its panel. Until a toolkit is chosen there is only the picker.
+const chooseProduct = (productId: string): Promise<void> => bridge().selectProduct(productId);
+
 type View = ScreenId;
 
 const VIEWS: { id: View; label: string }[] = activeManifest.screens.map((s) => ({
@@ -15,6 +19,15 @@ const VIEWS: { id: View; label: string }[] = activeManifest.screens.map((s) => (
 }));
 
 export function App() {
+  return chosenProductId === null ? (
+    <ProductPicker current={null} onChoose={chooseProduct} />
+  ) : (
+    <Shell productId={chosenProductId} />
+  );
+}
+
+function Shell({ productId }: { productId: string }) {
+  const [choosingToolkit, setChoosingToolkit] = useState(false);
   const [project, setProject] = useState<ProjectRef | null>(null);
   const [view, setView] = useState<View>(VIEWS[0]?.id ?? 'prereq');
   const [loading, setLoading] = useState(true);
@@ -42,12 +55,30 @@ export function App() {
   const projectName =
     valid && project ? (project.root.split(/[\\/]/).pop() ?? project.root) : null;
 
+  if (choosingToolkit) {
+    return (
+      <ProductPicker
+        current={productId}
+        onChoose={chooseProduct}
+        onCancel={() => setChoosingToolkit(false)}
+      />
+    );
+  }
+
   const Panel = SCREEN_PANELS[view];
 
   return (
     <div className="app">
       <nav className="sidebar">
-        <div className="brand">{activeManifest.displayName}</div>
+        <div className="brand">{APP_NAME}</div>
+        <div className="toolkit-info">
+          <span>
+            Toolkit: <strong className="toolkit-name">{activeManifest.displayName}</strong>
+          </span>
+          <button type="button" className="link-btn" onClick={() => setChoosingToolkit(true)}>
+            Change…
+          </button>
+        </div>
         <ul className="nav">
           {VIEWS.map((v) => (
             <li
@@ -78,6 +109,7 @@ export function App() {
         {!valid ? (
           <ProjectGate
             productName={activeManifest.displayName}
+            markers={activeManifest.project.markers}
             reason={project?.reason}
             onChoose={chooseProject}
           />

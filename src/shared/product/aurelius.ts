@@ -57,6 +57,7 @@ const qa = (
 export const aureliusManifest: ProductManifest = {
   id: 'aurelius',
   displayName: 'Aurelius',
+  tagline: 'React apps from Figma designs',
 
   project: {
     markers: ['scripts/setup-project.sh', '.claude/pipeline.config.json'],

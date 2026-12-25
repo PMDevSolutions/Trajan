@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { activeManifest, getScreen, soleStep } from '../../shared/product';
+import { getScreen, soleStep } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import { useStep } from '../hooks/useStep';
 import { LogStream } from './LogStream';
 import { isValidProjectName, scriptWizardVars, type ScriptWizardInput } from './script-wizard';

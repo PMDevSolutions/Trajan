@@ -4,7 +4,10 @@
  * ipcRenderer.invoke; `taskEvent` is a main → renderer push (webContents.send).
  */
 export const IPC = {
+  // synchronous, preload only: the chosen toolkit must be known before any renderer module loads
+  productGet: 'gui:product:get',
   // request / response
+  productSelect: 'gui:product:select',
   projectGet: 'gui:project:get',
   projectSelect: 'gui:project:select',
   dialogDirectory: 'gui:dialog:directory',

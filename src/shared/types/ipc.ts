@@ -24,10 +24,19 @@ export interface TaskEventEnvelope {
  * (onTaskEvent / getTaskSnapshot / cancelTask) already work for any task.
  */
 export interface GuiBridge {
-  /** The current project root + validity. */
+  /**
+   * Id of the toolkit the user chose, or null on a first launch. Fixed for the life of the
+   * page: choosing another one reloads the window.
+   */
+  readonly productId: string | null;
+
+  /** Choose the toolkit to work with. The choice is saved and the window reloads on it. */
+  selectProduct(productId: string): Promise<void>;
+
+  /** The chosen toolkit's current project root + validity. */
   getProject(): Promise<ProjectRef>;
 
-  /** Open a native folder picker to choose the Flavian project; persists the choice. */
+  /** Open a native folder picker to choose the toolkit's project; persists the choice. */
   selectProject(): Promise<ProjectRef>;
 
   /** Native folder picker; returns the chosen absolute path, or null if cancelled. */

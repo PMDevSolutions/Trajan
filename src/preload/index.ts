@@ -11,6 +11,9 @@ import type { SiteCommand, WixSiteStatus } from '../shared/types/site';
 import type { TaskEvent, TaskSnapshot } from '../shared/types/task';
 
 const bridge: GuiBridge = {
+  // Asked synchronously, once: the panels read their toolkit's manifest as they load.
+  productId: ipcRenderer.sendSync(IPC.productGet) as string | null,
+  selectProduct: (productId) => ipcRenderer.invoke(IPC.productSelect, productId) as Promise<void>,
   getProject: () => ipcRenderer.invoke(IPC.projectGet) as Promise<ProjectRef>,
   selectProject: () => ipcRenderer.invoke(IPC.projectSelect) as Promise<ProjectRef>,
   selectDirectory: () => ipcRenderer.invoke(IPC.dialogDirectory) as Promise<string | null>,

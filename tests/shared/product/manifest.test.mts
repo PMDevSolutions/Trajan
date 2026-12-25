@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ACTIVE_PRODUCT_ID,
+  DEFAULT_PRODUCT_ID,
   PRODUCTS,
-  activeManifest,
   getScreen,
   getStep,
   initModuleDir,
@@ -14,12 +13,10 @@ import { flavianManifest } from '../../../src/shared/product/flavian';
 // Proves the shell renders its catalog (brand, screens, steps) from the manifest, and
 // that the Flavian manifest reproduces the previously hard-coded catalog exactly.
 
-test('the active product is Flavian', () => {
-  assert.equal(ACTIVE_PRODUCT_ID, 'flavian');
-  // The active manifest is the one registered under that id (same registry instance).
-  assert.equal(activeManifest, PRODUCTS.flavian);
-  assert.equal(activeManifest.id, 'flavian');
-  assert.equal(activeManifest.displayName, 'Flavian');
+test('with nothing chosen yet, the registry falls back to Flavian', () => {
+  assert.equal(DEFAULT_PRODUCT_ID, 'flavian');
+  assert.equal(PRODUCTS[DEFAULT_PRODUCT_ID], flavianManifest);
+  assert.equal(flavianManifest.displayName, 'Flavian');
 });
 
 test('Flavian exposes the five expected screens, in order, with their nav labels', () => {

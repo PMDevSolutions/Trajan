@@ -24,9 +24,11 @@ architecture the codebase now follows and the staged plan it serves.
    It speaks the engine's existing vocabulary — `TaskKind`, `DockerCommand`,
    `QaScript`, `PipelineKind`, `ThemeStarter` — rather than inventing new terms, and
    is node-free + serializable so the sandboxed renderer, main, and preload can all
-   import it. The active product is chosen in `src/shared/product/index.ts`
-   (`activeManifest`); main injects it into `registerHandlers`, and the renderer shell
-   reads its brand + nav from it.
+   import it. Which product is showing is chosen by the user in the toolkit picker and kept
+   by the main process (`src/main/product-selection.ts`, saved in the settings file with the
+   last project folder of each product). Handlers read it live; the preload bridge hands its
+   id to the renderer before any panel loads (`src/renderer/active-product.ts`), and choosing
+   another product reloads the window.
 
 3. **Per-product specifics** — the bespoke React panels
    (`src/renderer/components/*Panel.tsx`). Each is a custom UI for one screen; it now
@@ -42,17 +44,18 @@ Nothing in layers 1/3 hard-codes a product's scripts, screens, or identity.
 A second product is *only another manifest* — no engine/core/renderer change:
 
 1. author `src/shared/product/<product>.ts` (another `ProductManifest`);
-2. register it in `src/shared/product/index.ts` → `PRODUCTS`;
-3. point `ACTIVE_PRODUCT_ID` at it (or, under Trajan, select per-product at runtime).
+2. register it in `src/shared/product/index.ts` → `PRODUCTS`.
+
+The picker lists it from then on.
 
 The Aurelius and Vespasian manifests (`src/shared/product/aurelius.ts`, `vespasian.ts`) are
 registered this way: they are the forks' catalogs as of 2026-11-08 and type-check against the
 same contract (`tests/shared/product/registry.test.mts` pins the invariants every registered
-manifest keeps). Vespasian's Wix-site screen renders here (`SitePanel.tsx`); Aurelius's Build
-from Figma screen and script-backed wizard follow in the reconciliation plan's next tasks. This
-build keeps `ACTIVE_PRODUCT_ID = 'flavian'`. Each screen id maps to its panel in
+manifest keeps). Vespasian's Wix-site screen (`SitePanel.tsx`), Aurelius's Build from Figma
+screen and its script-backed wizard all render here. Each screen id maps to its panel in
 `src/renderer/screen-panels.tsx`, and `tests/renderer/screen-panels.test.mts` fails when a
-registered manifest declares a screen without one.
+registered manifest declares a screen without one. `tests/renderer/toolkit-*.test.mts` render
+every screen of Aurelius and of Vespasian with that product chosen.
 Design and plan: `docs/plans/2026-11-08-trajan-engine-reconciliation-design.md` and
 `…-plan.md` (#187).
 
@@ -70,8 +73,9 @@ Design and plan: `docs/plans/2026-11-08-trajan-engine-reconciliation-design.md` 
    then give it its own home (#187; design and plan under `docs/plans/`).
 5. **Add Nerva and Claudius** — two more manifests (Nerva#140, Claudius#169), validating the
    engine across five products.
-6. **Ship Trajan** — one app that selects a product at runtime and renders any of them
-   (#188 runtime selection and new-project-from-template; #189 the release chain).
+6. **Ship Trajan** — one app that selects a product at runtime and renders any of them.
+   Runtime selection is in (the toolkit picker, #3). Starting a new project from a template
+   (the rest of #3) and the release chain are still to do.
 
 ## Scope notes (intentionally deferred)
 

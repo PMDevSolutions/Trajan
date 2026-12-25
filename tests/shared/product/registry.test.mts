@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ACTIVE_PRODUCT_ID,
+  isProductId,
   PRODUCTS,
   getScreen,
   getStep,
@@ -31,8 +31,17 @@ test('the registry holds the Flavian, Aurelius and Vespasian manifests under the
   assert.equal(PRODUCTS.vespasian, vespasianManifest);
 });
 
-test('this build still ships Flavian', () => {
-  assert.equal(ACTIVE_PRODUCT_ID, 'flavian');
+test('only a registered id counts as a toolkit', () => {
+  for (const id of Object.keys(PRODUCTS)) assert.equal(isProductId(id), true, id);
+  for (const id of ['nero', '', 'toString', 'constructor', null, undefined, 7]) {
+    assert.equal(isProductId(id), false, String(id));
+  }
+});
+
+test('every toolkit says in a few words what it is for', () => {
+  const taglines = Object.values(PRODUCTS).map((p) => p.tagline);
+  for (const tagline of taglines) assert.match(tagline, /^\S.{5,60}$/);
+  assert.equal(new Set(taglines).size, taglines.length);
 });
 
 test('Aurelius exposes four screens: no local server stack, and Figma builds the app', () => {

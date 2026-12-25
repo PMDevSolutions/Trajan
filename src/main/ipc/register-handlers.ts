@@ -2,7 +2,15 @@ import { BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'e
 import { isAbsolute, relative, resolve } from 'node:path';
 import { IPC } from '../../shared/ipc-channels';
 import type { ProductManifest, ScreenId } from '../../shared/product/manifest';
-import { getScreen, getStep, initModuleDir, soleStep, supportsInitForm } from '../../shared/product';
+import {
+  PRODUCTS,
+  getScreen,
+  getStep,
+  initModuleDir,
+  isProductId,
+  soleStep,
+  supportsInitForm,
+} from '../../shared/product';
 import { stepVars } from '../../shared/product/step-inputs';
 import type { DockerCommand, DockerService } from '../../shared/types/docker';
 import type { InitInput, InitResult } from '../../shared/types/init';
@@ -29,7 +37,14 @@ import { validateRepoRoot } from '../../core/project/locate-root';
 import { discoverQaArtifacts } from '../../core/qa/discover';
 import { readImageDataUrl, readTextArtifact } from '../../core/fs/read-artifact';
 import { readSiteStatus } from '../../core/wix/site-status';
-import { saveSettings } from '../settings';
+import {
+  requireProduct,
+  switchRefusal,
+  withProduct,
+  withProject,
+  type ProductContext,
+} from '../product-selection';
+import { updateSettings } from '../settings';
 import { resolveRunnableStep } from './runnable-step';
 import { siteVars } from './site-vars';
 import type { TaskBridge } from './task-bridge';
@@ -45,20 +60,25 @@ export interface HandlerDeps {
   taskManager: TaskManager;
   project: ProjectContext;
   bridge: TaskBridge;
-  /** The active product manifest — the ONLY source of product-specific knowledge. */
-  manifest: ProductManifest;
+  /**
+   * The toolkit in use, or none yet. Its manifest is the ONLY source of product-specific
+   * knowledge, and every handler reads it live, so the user can change toolkit at run time.
+   */
+  product: ProductContext;
+  /** The project to open for a toolkit: its remembered folder, or one found nearby. */
+  resolveProject: (manifest: ProductManifest) => Promise<ProjectRef>;
 }
 
 /**
  * Wires the typed IPC surface to core. Every product specific — which script a step
- * runs, how its output is parsed, the project-detection copy — is read from
- * `deps.manifest`; this file is generic engine. A different product is driven by
- * injecting a different manifest (see main/index.ts), not by editing this file.
+ * runs, how its output is parsed, the project-detection copy — is read from the chosen
+ * toolkit's manifest; this file is generic engine. Another toolkit is driven by choosing
+ * it (productSelect below), not by editing this file.
  */
 export function registerHandlers(deps: HandlerDeps): void {
   const runner = new ChildProcessRunner();
   const commands = new CommandBuilder(new DefaultShellResolver());
-  const { manifest } = deps;
+  const active = (): ProductManifest => requireProduct(deps.product);
   const root = (): string => deps.project.current.root;
   // Results keyed by task id, awaited by the matching get*Result handler.
   const prereqResults = new Map<string, Promise<PrereqReport>>();
@@ -71,20 +91,39 @@ export function registerHandlers(deps: HandlerDeps): void {
     return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
   };
 
+  // Synchronous on purpose: the preload asks once, before any renderer module loads.
+  ipcMain.on(IPC.productGet, (event) => {
+    event.returnValue = deps.product.current?.id ?? null;
+  });
+
+  ipcMain.handle(IPC.productSelect, async (event, productId: unknown): Promise<void> => {
+    if (!isProductId(productId)) throw new Error('That is not a toolkit this app knows.');
+    const refusal = switchRefusal(deps.taskManager.list());
+    if (refusal) throw new Error(refusal);
+
+    const next = PRODUCTS[productId];
+    deps.product.current = next;
+    deps.project.current = await deps.resolveProject(next);
+    await updateSettings((settings) => withProduct(settings, productId));
+    // The renderer reads its toolkit once, as it loads: start it again on the new one.
+    event.sender.reload();
+  });
+
   ipcMain.handle(IPC.projectGet, (): ProjectRef => deps.project.current);
 
   ipcMain.handle(IPC.projectSelect, async (): Promise<ProjectRef> => {
     const result = await showOpen({
-      title: manifest.project.selectTitle,
-      message: manifest.project.selectMessage,
+      title: active().project.selectTitle,
+      message: active().project.selectMessage,
       properties: ['openDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return deps.project.current;
 
-    const ref = await validateRepoRoot(result.filePaths[0], manifest.project);
+    const ref = await validateRepoRoot(result.filePaths[0], active().project);
     if (ref.valid) {
       deps.project.current = ref;
-      await saveSettings({ projectRoot: ref.root });
+      const { id } = active();
+      await updateSettings((settings) => withProject(settings, id, ref.root));
     }
     return ref; // invalid refs carry a reason for the renderer to surface
   });
@@ -103,7 +142,7 @@ export function registerHandlers(deps: HandlerDeps): void {
   });
 
   ipcMain.handle(IPC.prereqRun, async (): Promise<{ taskId: string }> => {
-    const step = soleStep(manifest, 'prereq');
+    const step = soleStep(active(), 'prereq');
     const spec = await buildCommandSpec(commands, root(), step.command);
     const prereq = createPrereqRun({ runner, spec, parse: streamResultParser(step.parser) });
     const task = deps.taskManager.create({
@@ -125,17 +164,17 @@ export function registerHandlers(deps: HandlerDeps): void {
   });
 
   ipcMain.handle(IPC.initRun, async (_event, input: InitInput): Promise<{ taskId: string }> => {
-    if (!supportsInitForm(manifest)) {
-      throw new Error(`The setup for ${manifest.displayName} cannot be run through the init form.`);
+    if (!supportsInitForm(active())) {
+      throw new Error(`The setup for ${active().displayName} cannot be run through the init form.`);
     }
     // createInitRun validates via resolveDefaults and throws on bad input — that
     // rejection surfaces to the renderer before any task is created.
     const init = await createInitRun({
       repoRoot: root(),
-      moduleDir: initModuleDir(manifest),
+      moduleDir: initModuleDir(active()),
       input,
     });
-    const task = deps.taskManager.create({ kind: soleStep(manifest, 'wizard').taskKind, run: init.run });
+    const task = deps.taskManager.create({ kind: soleStep(active(), 'wizard').taskKind, run: init.run });
     deps.bridge.attach(task);
     initResults.set(task.id, init.result);
     task.start();
@@ -156,7 +195,7 @@ export function registerHandlers(deps: HandlerDeps): void {
       stepId: string,
       vars?: Record<string, string>,
     ): Promise<{ taskId: string }> => {
-      const step = resolveRunnableStep(manifest, screenId, stepId);
+      const step = resolveRunnableStep(active(), screenId, stepId);
       const spec = await buildCommandSpec(commands, root(), step.command, stepVars(step, vars ?? {}));
       const task = deps.taskManager.create({
         kind: step.taskKind,
@@ -172,7 +211,7 @@ export function registerHandlers(deps: HandlerDeps): void {
   ipcMain.handle(
     IPC.dockerRun,
     async (_event, command: DockerCommand, arg?: string): Promise<{ taskId: string }> => {
-      const step = getStep(getScreen(manifest, 'docker'), command);
+      const step = getStep(getScreen(active(), 'docker'), command);
       const spec = await buildCommandSpec(commands, root(), step.command, arg !== undefined ? { theme: arg } : {});
       const task = deps.taskManager.create({
         kind: step.taskKind,
@@ -195,7 +234,7 @@ export function registerHandlers(deps: HandlerDeps): void {
   ipcMain.handle(
     IPC.siteRun,
     async (_event, command: SiteCommand, arg?: string): Promise<{ taskId: string }> => {
-      const step = getStep(getScreen(manifest, 'site'), command);
+      const step = getStep(getScreen(active(), 'site'), command);
       const spec = await buildCommandSpec(commands, root(), step.command, siteVars(command, arg));
       const task = deps.taskManager.create({
         kind: step.taskKind,
@@ -212,10 +251,10 @@ export function registerHandlers(deps: HandlerDeps): void {
   ipcMain.handle(IPC.listPlans, (): Promise<string[]> => listPlanDirs(root()));
 
   ipcMain.handle(IPC.pipelineRun, async (_event, input: PipelineInput): Promise<{ taskId: string }> => {
-    const step = getStep(getScreen(manifest, 'pipeline'), input.kind);
+    const step = getStep(getScreen(active(), 'pipeline'), input.kind);
     const pipeline = await createPipelineRun({
       repoRoot: root(),
-      manifest,
+      manifest: active(),
       input,
       runner,
       commands,
@@ -235,7 +274,7 @@ export function registerHandlers(deps: HandlerDeps): void {
 
   ipcMain.handle(
     IPC.qaArtifacts,
-    (): Promise<QaArtifacts> => discoverQaArtifacts(root(), getScreen(manifest, 'qa').extras),
+    (): Promise<QaArtifacts> => discoverQaArtifacts(root(), getScreen(active(), 'qa').extras),
   );
 
   ipcMain.handle(IPC.qaImage, (_event, relPath: string): Promise<string | null> =>

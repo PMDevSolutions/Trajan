@@ -65,6 +65,7 @@ const site = (
 export const vespasianManifest: ProductManifest = {
   id: 'vespasian',
   displayName: 'Vespasian',
+  tagline: 'Wix Studio sites from designs',
 
   project: {
     markers: ['bin/vespasian.mjs', 'scripts/check-prerequisites.sh'],

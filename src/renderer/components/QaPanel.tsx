@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { activeManifest, getScreen, hasStep } from '../../shared/product';
+import { getScreen, hasStep } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import type { ProductStep, StepInput } from '../../shared/product/manifest';
 import { firstInputError, initialValues } from '../../shared/product/step-inputs';
 import type { QaArtifacts, QaGallery, QaReport, VisualResult } from '../../shared/types/qa';
