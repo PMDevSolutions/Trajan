@@ -32,6 +32,12 @@ module.exports = {
   mac: {
     target: 'dmg',
     category: 'public.app-category.developer-tools',
+    // Ad-hoc signature: no certificate, so macOS still warns on first launch, but Apple silicon
+    // refuses to run code with no signature at all, and electron-builder does not fall back to
+    // this by itself. The hardened runtime has to be off with it (library validation would
+    // refuse Electron's own frameworks). With a real certificate, remove both lines.
+    identity: '-',
+    hardenedRuntime: false,
   },
   linux: {
     target: 'AppImage',

@@ -96,9 +96,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # An Intel Mac builds both disk images. Apple silicon runners are the scarce ones: twice
+          # on 2026-12-25 none was free within GitHub's 15 minutes and the job was dropped. The
+          # apple-silicon job below opens the arm64 image on the hardware it is for.
+          - os: macos-26-intel
             artifacts: dist/*.dmg
-            # One disk image per architecture: Apple silicon and Intel.
             builder_args: --x64 --arm64
           - os: windows-latest
             artifacts: dist/*.exe
@@ -170,9 +172,24 @@ jobs:
       - name: Package the installer
         # --publish never: attaching to the draft release below is the only upload. No signing
         # identity is looked up (no certificates; see electron-builder.cjs).
+        # CSC_FOR_PULL_REQUEST: electron-builder skips signing on pull requests, to protect
+        # certificates. There are none here, and without the ad-hoc signature the Apple silicon
+        # app would not start.
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CSC_FOR_PULL_REQUEST: "true"
         run: pnpm exec electron-builder --publish never ${{ matrix.builder_args }}
+
+      - name: Verify both macOS signatures, and that the packaged Intel app starts
+        if: runner.os == 'macOS'
+        env:
+          SMOKE_APP: dist/mac/Trajan.app/Contents/MacOS/Trajan
+        run: |
+          set -euo pipefail
+          for app in dist/mac/Trajan.app dist/mac-arm64/Trajan.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+          SMOKE_APP="$PWD/$SMOKE_APP" pnpm smoke
 
       - name: List installers
         run: ls -la dist
@@ -183,6 +200,48 @@ jobs:
           name: trajan-${{ runner.os }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
+
+  apple-silicon:
+    name: The Apple silicon disk image opens and starts
+    # Reported on its own and not required by the attach job: if no Apple silicon runner is free,
+    # the installers still exist and this can be re-run alone. Check it before publishing.
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.ref }}
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        # The disk image brings its own Electron; the smoke test only needs Playwright.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trajan-macOS
+          path: installers
+
+      - name: Copy the app out of the disk image, verify its signature and start it
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          hdiutil attach installers/Trajan-*-mac-arm64.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/Trajan.app" "$RUNNER_TEMP/Trajan.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/Trajan.app"
+          SMOKE_APP="$RUNNER_TEMP/Trajan.app/Contents/MacOS/Trajan" pnpm smoke
 
   attach:
     name: Attach installers to the draft release

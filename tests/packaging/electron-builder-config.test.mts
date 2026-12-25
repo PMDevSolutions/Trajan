@@ -14,6 +14,7 @@ interface BuilderConfig {
   productName?: string;
   executableName?: string;
   artifactName?: string;
+  mac?: { identity?: string | null; hardenedRuntime?: boolean };
   linux?: { executableName?: string };
   appImage?: { executableArgs?: string[] };
 }
@@ -85,4 +86,13 @@ test('the packaged Linux app launches with Ozone pinned to X11', () => {
 // (app-builder-lib/src/targets/AppImageTarget.ts), so the pin must carry it explicitly.
 test('pinning Ozone keeps the AppImage launcher\'s --no-sandbox default', () => {
   assert.ok(appImageArgs.includes('--no-sandbox'), `appImage.executableArgs is ${JSON.stringify(appImageArgs)}`);
+});
+
+// Apple silicon runs no unsigned code, and electron-builder signs nothing when it finds no
+// certificate: it has no ad-hoc fallback (MacConfiguration.identity). Such an app is reported as
+// "damaged" with no way to allow it. An ad-hoc signature ("-") needs no certificate. With it the
+// hardened runtime must be off, or library validation stops the app from loading Electron.
+test('the macOS app is ad-hoc signed, so it can run on Apple silicon without a certificate', () => {
+  assert.equal(config.mac?.identity, '-');
+  assert.equal(config.mac?.hardenedRuntime, false);
 });
