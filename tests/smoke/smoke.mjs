@@ -37,7 +37,7 @@ async function firstView(app) {
 }
 
 const toolkit = PRODUCTS.vespasian;
-const firstScreen = getScreen(toolkit, toolkit.screens[0].id).navLabel;
+const firstScreen = getScreen(toolkit, toolkit.screens[0].id).title;
 
 let app = await launch();
 try {
@@ -59,10 +59,11 @@ try {
     await win.locator('.nav-item').allTextContents(),
     toolkit.screens.map((s) => s.navLabel),
   );
-  const body = (await win.textContent('body')) ?? '';
+  // The content area, not the whole window: the sidebar always names every screen.
+  const content = (await win.textContent('.content')) ?? '';
   assert.ok(
-    body.includes(`Open a ${toolkit.displayName} project`) || body.includes(firstScreen),
-    `expected the project gate or the first screen (${firstScreen})`,
+    content.includes(`Open a ${toolkit.displayName} project`) || content.includes(firstScreen),
+    `expected the project gate or the first screen (${firstScreen}), got: ${content.slice(0, 120)}`,
   );
 
   // The choice is saved, so the next launch opens straight into the same toolkit.
@@ -74,8 +75,11 @@ try {
   assert.equal(((await win.textContent('.toolkit-name')) ?? '').trim(), toolkit.displayName);
 
   // "Change…" brings the picker back with the toolkit in use marked, and Cancel leaves it.
+  // The shell stays mounted underneath, so a running task's output is still there on Cancel.
   await win.locator('.toolkit-info .link-btn').click();
   assert.equal(((await win.textContent('.picker-item.current strong')) ?? '').trim(), toolkit.displayName);
+  assert.equal(await win.locator('.sidebar').count(), 1, 'opening the picker must not unmount the shell');
+  assert.equal(await win.locator('.sidebar').isVisible(), false, 'the picker covers the shell');
   await win.getByRole('button', { name: 'Cancel' }).click();
   await win.waitForSelector('.sidebar');
 
