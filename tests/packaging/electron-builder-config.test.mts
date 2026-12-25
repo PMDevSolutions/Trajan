@@ -2,82 +2,42 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { PRODUCTS } from '../../src/shared/product';
+import { APP_NAME } from '../../src/shared/product';
 
 // electron-builder.cjs and package.json together decide what electron-builder names the
-// packaged binaries (gui-release.yml runs it on all three platforms). These tests pin the
-// parts of that config the names depend on, so a Linux package build cannot silently
-// regress again (issue #168), and the three fields that say which product a build is.
+// packaged binaries (installers.yml runs it on all three platforms). These tests pin the parts
+// of that config the names depend on, so a package build cannot silently regress (Flavian
+// issue #168), and that the installer is named after the app, not after one of its toolkits.
 
 interface BuilderConfig {
   appId?: string;
   productName?: string;
   executableName?: string;
+  artifactName?: string;
+  mac?: { identity?: string | null; hardenedRuntime?: boolean };
   linux?: { executableName?: string };
   appImage?: { executableArgs?: string[] };
 }
-interface BuildIdentity {
-  productName: string;
-  appId: string;
-  executableName: string;
-}
 
 const require = createRequire(import.meta.url);
-const { BUILD_IDENTITIES } = require('../../build-identity.cjs') as {
-  BUILD_IDENTITIES: Record<string, BuildIdentity>;
+const config = require('../../electron-builder.cjs') as BuilderConfig;
+const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+  name: string;
+  version: string;
 };
 
-/** The config electron-builder would read with GUI_PRODUCT set to `product` (or unset). */
-function configFor(product?: string): BuilderConfig {
-  const file = require.resolve('../../electron-builder.cjs');
-  const before = process.env.GUI_PRODUCT;
-  if (product === undefined) delete process.env.GUI_PRODUCT;
-  else process.env.GUI_PRODUCT = product;
-  try {
-    delete require.cache[file];
-    return require(file) as BuilderConfig;
-  } finally {
-    if (before === undefined) delete process.env.GUI_PRODUCT;
-    else process.env.GUI_PRODUCT = before;
-  }
-}
-
-const config = configFor();
-const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { name: string };
-
-// The build identity: GUI_PRODUCT picks it, and exactly three fields vary with it.
-
-test('with GUI_PRODUCT unset, or empty, the build is Flavian', () => {
-  for (const built of [config, configFor('')]) {
-    assert.equal(built.productName, 'Flavian');
-    assert.equal(built.appId, 'net.pmds.flavian.gui');
-    assert.equal(built.linux?.executableName, 'flavian');
-  }
+test('the installer is the app the shell says it is: one build for every toolkit', () => {
+  assert.equal(config.productName, APP_NAME);
+  assert.equal(config.productName, 'Trajan');
+  assert.equal(config.appId, 'net.pmds.trajan');
+  assert.equal(config.linux?.executableName, 'trajan');
 });
 
-test('GUI_PRODUCT changes the product name, the app id and the Linux executable name, and nothing else', () => {
-  const built = configFor('aurelius');
-  assert.equal(built.productName, 'Aurelius');
-  assert.equal(built.appId, 'net.pmds.aurelius.gui');
-  assert.equal(built.linux?.executableName, 'aurelius');
-
-  const rest = ({ productName: _p, appId: _a, linux, ...others }: BuilderConfig) => ({
-    ...others,
-    linux: { ...linux, executableName: undefined },
-  });
-  assert.deepEqual(rest(built), rest(config));
-});
-
-test('an unknown GUI_PRODUCT stops the build and names the ones that exist', () => {
-  assert.throws(() => configFor('nero'), /GUI_PRODUCT="nero".*flavian, aurelius, vespasian/);
-});
-
-test('every registered product has a build identity named after its manifest', () => {
-  assert.deepEqual(Object.keys(BUILD_IDENTITIES).sort(), Object.keys(PRODUCTS).sort());
-  for (const [id, identity] of Object.entries(BUILD_IDENTITIES)) {
-    assert.equal(identity.productName, PRODUCTS[id].displayName, id);
-    assert.equal(configFor(id).productName, identity.productName, id);
-  }
+// One file per platform and architecture, each named for both, so the two macOS disk images
+// cannot be confused and a download says what it is for.
+test('every installer file name carries the version, the platform and the architecture', () => {
+  assert.equal(config.artifactName, '${productName}-${version}-${os}-${arch}.${ext}');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 });
 
 // The Linux packager names the binary after linux.executableName, then the top-level
@@ -93,20 +53,18 @@ function linuxExecutableName(): string {
 // (app-builder-lib/src/targets/appimage/appImageUtil.ts, validateCriticalPathString).
 const APPIMAGE_SAFE_NAME = /^[\p{L}\p{N}._\- ]+$/u;
 
-test('the Linux executable name passes the AppImage builder name check, for every product', () => {
-  for (const name of [linuxExecutableName(), ...Object.values(BUILD_IDENTITIES).map((i) => i.executableName)]) {
-    assert.match(
-      name,
-      APPIMAGE_SAFE_NAME,
-      `electron-builder would refuse to build the AppImage for executable name "${name}"`,
-    );
-  }
+test('the Linux executable name passes the AppImage builder name check', () => {
+  const name = linuxExecutableName();
+  assert.match(
+    name,
+    APPIMAGE_SAFE_NAME,
+    `electron-builder would refuse to build the AppImage for executable name "${name}"`,
+  );
 });
 
-test('macOS and Windows keep productName, so the bundle stays Flavian.app and Flavian.exe', () => {
+test('macOS and Windows keep productName, so the bundle is Trajan.app and Trajan.exe', () => {
   // A top-level executableName also renames the macOS bundle and the Windows exe
   // (app-builder-lib/src/appInfo.ts, productFilename); the Linux name belongs under linux:.
-  assert.equal(config.productName, 'Flavian');
   assert.equal(config.executableName, undefined);
 });
 
@@ -128,4 +86,13 @@ test('the packaged Linux app launches with Ozone pinned to X11', () => {
 // (app-builder-lib/src/targets/AppImageTarget.ts), so the pin must carry it explicitly.
 test('pinning Ozone keeps the AppImage launcher\'s --no-sandbox default', () => {
   assert.ok(appImageArgs.includes('--no-sandbox'), `appImage.executableArgs is ${JSON.stringify(appImageArgs)}`);
+});
+
+// Apple silicon runs no unsigned code, and electron-builder signs nothing when it finds no
+// certificate: it has no ad-hoc fallback (MacConfiguration.identity). Such an app is reported as
+// "damaged" with no way to allow it. An ad-hoc signature ("-") needs no certificate. With it the
+// hardened runtime must be off, or library validation stops the app from loading Electron.
+test('the macOS app is ad-hoc signed, so it can run on Apple silicon without a certificate', () => {
+  assert.equal(config.mac?.identity, '-');
+  assert.equal(config.mac?.hardenedRuntime, false);
 });

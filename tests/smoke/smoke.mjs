@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { electronLaunchArgs, electronLaunchEnv } from '../../scripts/launch-flags.mjs';
 import { APP_NAME, PRODUCTS, getScreen } from '../../src/shared/product/index.ts';
 
+// By default the app built into out/, run by the Electron in node_modules. With SMOKE_APP set to
+// the executable of a packaged app, that app instead, which also proves the package starts.
+const packagedApp = process.env.SMOKE_APP;
 const mainPath = fileURLToPath(new URL('../../out/main/index.js', import.meta.url));
 
 // A profile of its own, so every run is a first launch whatever this machine chose before.
@@ -24,7 +27,12 @@ const userData = await mkdtemp(join(tmpdir(), 'trajan-smoke-'));
 // way the dev runner starts the app (scripts/launch-flags.mjs, issue #190).
 const launch = () =>
   electron.launch({
-    args: [...electronLaunchArgs(process.platform), `--user-data-dir=${userData}`, mainPath],
+    ...(packagedApp ? { executablePath: packagedApp } : {}),
+    args: [
+      ...electronLaunchArgs(process.platform),
+      `--user-data-dir=${userData}`,
+      ...(packagedApp ? [] : [mainPath]),
+    ],
     env: electronLaunchEnv(process.env),
   });
 
