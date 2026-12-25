@@ -53,9 +53,10 @@ gh workflow run installers.yml                  # build only; installers are kep
 gh workflow run installers.yml -f tag=v0.1.0    # build, then attach to the DRAFT release v0.1.0
 ```
 
-Releases here are immutable once published, so the order is: create a draft release, let the
-workflow attach the installers, check them, publish the draft by hand. The workflow never
-publishes.
+Releases here are immutable once published, so the order is: set the version in `package.json`,
+create a draft release for `v<version>`, let the workflow attach the installers, check them,
+publish the draft by hand. The workflow never publishes. It builds the tag's commit when the tag
+exists, and otherwise whatever the draft release targets.
 
 The builds are unsigned. Windows shows a SmartScreen warning (More info, then Run anyway), and
 macOS refuses the app until it is allowed under System Settings, Privacy & Security.

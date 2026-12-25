@@ -5,13 +5,17 @@ name: Installers
 #
 # How it runs:
 #
-#   pull_request       → when a pull request changes what a package build depends on. Builds
+#   pull_request       → when a pull request changes the app or how it is packaged. Builds
 #                        everything and keeps the installers as workflow artifacts. Nothing is
 #                        attached to a release.
 #   workflow_dispatch  → manual. With a tag whose release is still a DRAFT: build, then attach
 #                        the installers to that draft:
 #                          gh workflow run installers.yml -f tag=v0.1.0
 #                        Without a tag: the same dry run as a pull request.
+#
+# With a tag, what gets built is the tag's commit if the tag exists, and otherwise the commit
+# or branch the draft release targets: a draft release has no git tag until it is published.
+# The version in package.json must match the tag.
 #
 # It never publishes. This repository has immutable releases, so nothing can be attached to a
 # release once it is published: create a draft release, let this workflow attach the installers,
@@ -21,14 +25,16 @@ name: Installers
 
 on:
   pull_request:
+    # Everything that ends up in the package or decides how it is built and smoke-tested.
     paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'tests/smoke/**'
       - 'electron-builder.cjs'
       - 'electron.vite.config.ts'
+      - 'tsconfig*.json'
       - 'package.json'
       - 'pnpm-lock.yaml'
-      - 'scripts/**'
-      - 'src/main/**'
-      - 'src/preload/**'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
     inputs:
@@ -51,8 +57,15 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Write access only to be allowed to see the release: GitHub shows a draft release to
+    # nobody without it. This job changes nothing.
+    permissions:
+      contents: write
+    outputs:
+      ref: ${{ steps.release.outputs.ref }}
     steps:
-      - name: Refuse a missing or published release
+      - name: Refuse a missing or published release, and find the commit to build
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
@@ -66,7 +79,13 @@ jobs:
             echo "::error::Release $TAG is already published. Releases here are immutable once published, so nothing can be attached to it."
             exit 1
           fi
-          echo "Release $TAG is a draft; installers will be attached to it. It stays a draft."
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            ref="refs/tags/$TAG"
+          else
+            ref=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG is a draft; installers will be built from $ref and attached to it. It stays a draft."
 
   build:
     name: Installer (${{ matrix.os }})
@@ -95,8 +114,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # With a tag, build the commit the draft release points at; otherwise the triggering ref.
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+          # With a tag, the commit the check job found; otherwise (empty) the triggering ref.
+          ref: ${{ needs.check.outputs.ref }}
+
+      - name: Refuse a version that does not match the tag
+        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$TAG" ]; then
+            echo "::error::package.json says $version but the release is $TAG. The installers would carry the wrong version."
+            exit 1
+          fi
 
       - name: Enable Corepack (pnpm)
         run: corepack enable
