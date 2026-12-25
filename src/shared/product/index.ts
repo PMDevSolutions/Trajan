@@ -1,19 +1,18 @@
 /**
- * Product registry + the single switch point for which product the shell drives.
+ * The product registry: every toolkit the app can show, and the typed lookups
+ * (`getScreen`, `getStep`) the engine uses instead of hard-coding a toolkit's specifics.
  *
- * This is the engine's entry into the per-product layer: main and the renderer both
- * import `activeManifest` from here, and `getScreen`/`getStep` are the typed lookups
- * the engine uses instead of hard-coding Flavian specifics.
+ * Which toolkit is showing is chosen by the user at run time (#3). The main process keeps
+ * the choice (main/product-selection.ts, main/settings.ts); the renderer reads it from the
+ * preload bridge (renderer/active-product.ts). Nothing in this folder knows the choice.
  *
  * ── Extension point ─────────────────────────────────────────────────────────────
  * Adding a product is:
  *   1. author src/shared/product/<product>.ts (another ProductManifest);
- *   2. register it in PRODUCTS below;
- *   3. flip ACTIVE_PRODUCT_ID (or, for the unified Trajan app, choose it at runtime, #188).
- * No engine/core/renderer change is required for screens that already have a panel in
- * renderer/screen-panels.tsx. The Aurelius and Vespasian manifests are the forks' catalogs as
- * of 2026-11-08; Vespasian's Wix-site screen and Aurelius's Build from Figma render here
- * (docs/plans/2026-11-08-trajan-engine-reconciliation-plan.md, #187).
+ *   2. register it in PRODUCTS below.
+ * The picker lists it from then on. No engine/core/renderer change is required for screens
+ * that already have a panel in renderer/screen-panels.tsx. The Aurelius and Vespasian
+ * manifests are the forks' catalogs as of 2026-11-08.
  * ────────────────────────────────────────────────────────────────────────────────
  */
 import { aureliusManifest } from './aurelius';
@@ -30,11 +29,19 @@ export const PRODUCTS: Readonly<Record<string, ProductManifest>> = {
   vespasian: vespasianManifest,
 };
 
-/** The product this build ships. The unified Trajan app will select this at runtime. */
-export const ACTIVE_PRODUCT_ID: ProductId = 'flavian';
+/** The app's own name: the window, the sidebar brand and the picker show it. */
+export const APP_NAME = 'Trajan';
 
-/** The manifest the engine renders. */
-export const activeManifest: ProductManifest = PRODUCTS[ACTIVE_PRODUCT_ID];
+/**
+ * The manifest panels load against while no toolkit is chosen (a first launch, a unit test).
+ * The shell shows only the picker then, so nothing of it reaches the user.
+ */
+export const DEFAULT_PRODUCT_ID: ProductId = 'flavian';
+
+/** Whether `id` names a registered toolkit. */
+export function isProductId(id: unknown): id is string {
+  return typeof id === 'string' && Object.hasOwn(PRODUCTS, id);
+}
 
 /** Look up a screen by id (throws on a misconfigured manifest — a programming error). */
 export function getScreen(manifest: ProductManifest, id: ScreenId): ProductScreen {

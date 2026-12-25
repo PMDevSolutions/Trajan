@@ -208,6 +208,8 @@ export interface ProductManifest {
   readonly id: ProductId;
   /** Brand shown in the shell. */
   readonly displayName: string;
+  /** What the toolkit is for, in a few words, for the toolkit picker. */
+  readonly tagline: string;
   readonly project: ProjectIdentity;
   readonly screens: readonly ProductScreen[];
 }

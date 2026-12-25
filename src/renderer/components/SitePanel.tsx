@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { activeManifest, getScreen, getStep } from '../../shared/product';
+import { getScreen, getStep } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import type { SiteCommand, WixSiteStatus } from '../../shared/types/site';
 import { bridge } from '../api/bridge';
 import { useTaskStream } from '../hooks/useTaskStream';

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { activeManifest } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import type { PrereqGroup, PrereqReport } from '../../shared/types/prerequisites';
 import { usePrerequisites } from '../hooks/usePrerequisites';
 import { useStep } from '../hooks/useStep';

@@ -1,8 +1,11 @@
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
-import { activeManifest } from '../shared/product';
+import { APP_NAME } from '../shared/product';
+import type { ProjectRef } from '../shared/types/project';
 import { TaskManager } from '../core/task/task-manager';
-import { resolveInitialProject } from './env';
+import { resolveProject } from './env';
+import { chosenProduct, type ProductContext } from './product-selection';
+import { loadSettings } from './settings';
 import { createTaskBridge } from './ipc/task-bridge';
 import { registerHandlers } from './ipc/register-handlers';
 import { createWindow, installCsp } from './window';
@@ -40,16 +43,20 @@ app.whenReady().then(
   async () => {
     // The project context is mutable: the renderer's "Open project folder" action
     // updates `current`, and every handler reads it live.
-    const project = { current: await resolveInitialProject(activeManifest) };
+    // The toolkit is mutable too: null until the user chooses one in the picker.
+    const product: ProductContext = { current: chosenProduct(await loadSettings()) };
+    const noProject: ProjectRef = { root: '', valid: false };
+    const project = { current: product.current ? await resolveProject(product.current) : noProject };
 
     installCsp(app.isPackaged);
     // Registered once (handlers are global); windows are created/recreated freely.
-    // The active manifest is injected here — the single point that names the product.
+    // Handlers read the toolkit and the project live from these two holders.
     registerHandlers({
       taskManager: new TaskManager(),
       project,
       bridge: createTaskBridge(),
-      manifest: activeManifest,
+      product,
+      resolveProject,
     });
 
     await openWindow();
@@ -58,7 +65,7 @@ app.whenReady().then(
     });
   },
   (err: unknown) => {
-    console.error(`Failed to start ${activeManifest.displayName} GUI:`, err);
+    console.error(`Failed to start ${APP_NAME}:`, err);
     app.quit();
   },
 );

@@ -44,6 +44,7 @@ const docker = (
 export const flavianManifest: ProductManifest = {
   id: 'flavian',
   displayName: 'Flavian',
+  tagline: 'WordPress block themes and plugins',
 
   project: {
     markers: ['wordpress-local.sh', 'scripts/check-prerequisites.sh'],

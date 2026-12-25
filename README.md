@@ -13,8 +13,8 @@ Named after Emperor Trajan, like its siblings are named after theirs.
 ## Status
 
 **Not released yet.** The code is here as of 2026-12-25: the Electron and React desktop app moved
-from Flavian's `packages/gui` with its history. It still opens as Flavian only; choosing a toolkit
-when the app starts is the next step ([#3](https://github.com/PMDevSolutions/Trajan/issues/3)).
+from Flavian's `packages/gui` with its history. The app asks which toolkit to work with when it
+first starts, and remembers the answer and each toolkit's project folder.
 
 | Step | State |
 | --- | --- |
@@ -24,7 +24,8 @@ when the app starts is the next step ([#3](https://github.com/PMDevSolutions/Tra
 | Product-neutral transport and build identity | Done ([Flavian #246](https://github.com/PMDevSolutions/Flavian/pull/246)) |
 | The engine moves to this repository | Done |
 | Aurelius and Vespasian adopt it and delete their copies | To do ([#4](https://github.com/PMDevSolutions/Trajan/issues/4), [Vespasian #40](https://github.com/PMDevSolutions/Vespasian/issues/40)) |
-| Choosing a toolkit at run time, and starting a new project from a template | To do ([#3](https://github.com/PMDevSolutions/Trajan/issues/3)) |
+| Choosing a toolkit at run time | Done ([#3](https://github.com/PMDevSolutions/Trajan/issues/3)) |
+| Starting a new project from a template | To do ([#3](https://github.com/PMDevSolutions/Trajan/issues/3)) |
 | Nerva and Claudius manifests | To do ([#5](https://github.com/PMDevSolutions/Trajan/issues/5), [#6](https://github.com/PMDevSolutions/Trajan/issues/6)) |
 
 ## Working on it
@@ -41,8 +42,8 @@ pnpm build && pnpm smoke   # launch the built app once and check it reaches its 
 pnpm package      # build an installer for this machine into dist/
 ```
 
-The app works on a toolkit project that is already on disk (today, a Flavian checkout): it finds
-one from the folder it is started in, or asks for the folder.
+The app works on a toolkit project that is already on disk (a Flavian, Aurelius or Vespasian
+checkout): it finds one from the folder it is started in, or asks for the folder.
 
 One test runs the app against Flavian's real setup scripts. It is skipped unless
 `FLAVIAN_CHECKOUT` names a Flavian checkout; CI always runs it, against a pinned Flavian release.

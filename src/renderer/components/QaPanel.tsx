@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { activeManifest, getScreen, hasStep } from '../../shared/product';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { getScreen, hasStep } from '../../shared/product';
+import { activeManifest } from '../active-product';
 import type { ProductStep, StepInput } from '../../shared/product/manifest';
 import { firstInputError, initialValues } from '../../shared/product/step-inputs';
 import type { QaArtifacts, QaGallery, QaReport, VisualResult } from '../../shared/types/qa';
@@ -114,11 +115,16 @@ export function QaPanel() {
   const [values, setValues] = useState(() => initialValues(QA_INPUTS));
   const { active, lines, busy, error, run } = useStep();
 
+  // Counts the reads. A script rewrites its reports and images under the same paths, so the
+  // sections below are keyed on this to load them again instead of showing the last run's.
+  const [revision, setRevision] = useState(0);
+
   const refresh = useCallback(() => {
     bridge()
       .getQaArtifacts()
       .then(setArtifacts)
-      .catch(() => setArtifacts(null));
+      .catch(() => setArtifacts(null))
+      .finally(() => setRevision((n) => n + 1));
   }, []);
 
   useEffect(() => {
@@ -179,108 +185,110 @@ export function QaPanel() {
         </div>
       )}
 
-      {HAS_VISUAL_DIFF && (
-        <div className="group">
-          <h2>Visual regression</h2>
-          {!visual ? (
-            <p className="panel-intro">No tests/visual/report.json yet — run the visual diff.</p>
-          ) : (
-            <>
-              <div className={`banner ${visual.overallPass ? 'banner-ok' : 'banner-warn'}`}>
-                <strong>{visual.overallPass ? 'All screenshots match' : 'Visual differences found'}</strong>
-                <span className="summary">
-                  {visual.passed} passed · {visual.failed} failed · {visual.skipped} skipped of{' '}
-                  {visual.totalFiles}
-                </span>
-              </div>
-              {failures.map((r) => (
-                <VisualDiffRow key={r.file} result={r} />
-              ))}
-            </>
-          )}
-        </div>
-      )}
+      <Fragment key={revision}>
+        {HAS_VISUAL_DIFF && (
+          <div className="group">
+            <h2>Visual regression</h2>
+            {!visual ? (
+              <p className="panel-intro">No tests/visual/report.json yet — run the visual diff.</p>
+            ) : (
+              <>
+                <div className={`banner ${visual.overallPass ? 'banner-ok' : 'banner-warn'}`}>
+                  <strong>{visual.overallPass ? 'All screenshots match' : 'Visual differences found'}</strong>
+                  <span className="summary">
+                    {visual.passed} passed · {visual.failed} failed · {visual.skipped} skipped of{' '}
+                    {visual.totalFiles}
+                  </span>
+                </div>
+                {failures.map((r) => (
+                  <VisualDiffRow key={r.file} result={r} />
+                ))}
+              </>
+            )}
+          </div>
+        )}
 
-      {artifacts && artifacts.design.length > 0 && (
-        <div className="group">
-          <h2>Design vs result</h2>
-          {artifacts.design.map((d) => (
-            <div className="diff-row" key={d.name}>
-              <div className="diff-head">
-                <span>{d.name}</span>
+        {artifacts && artifacts.design.length > 0 && (
+          <div className="group">
+            <h2>Design vs result</h2>
+            {artifacts.design.map((d) => (
+              <div className="diff-row" key={d.name}>
+                <div className="diff-head">
+                  <span>{d.name}</span>
+                </div>
+                <div className="diff-images">
+                  <figure>
+                    <figcaption>Design</figcaption>
+                    <ArtifactImage relPath={d.designRel} alt={`design ${d.name}`} />
+                  </figure>
+                  <figure>
+                    <figcaption>Result</figcaption>
+                    {d.resultRel ? (
+                      <ArtifactImage relPath={d.resultRel} alt={`result ${d.name}`} />
+                    ) : (
+                      <div className="art-img art-img-state">no render yet</div>
+                    )}
+                  </figure>
+                </div>
               </div>
-              <div className="diff-images">
-                <figure>
-                  <figcaption>Design</figcaption>
-                  <ArtifactImage relPath={d.designRel} alt={`design ${d.name}`} />
-                </figure>
-                <figure>
-                  <figcaption>Result</figcaption>
-                  {d.resultRel ? (
-                    <ArtifactImage relPath={d.resultRel} alt={`result ${d.name}`} />
-                  ) : (
-                    <div className="art-img art-img-state">no render yet</div>
-                  )}
-                </figure>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
 
-      {HAS_LIGHTHOUSE && (
-        <div className="group">
-          <h2>Lighthouse</h2>
-          {!lighthouse ? (
-            <p className="panel-intro">No .lighthouseci results yet — run Lighthouse.</p>
-          ) : (
-            <>
-              <div className={`banner ${lighthouse.failed === 0 ? 'banner-ok' : 'banner-warn'}`}>
-                <strong>
-                  {lighthouse.failed === 0
-                    ? 'All assertions passed'
-                    : `${lighthouse.failed} assertion(s) failed`}
-                </strong>
-                <span className="summary">
-                  {lighthouse.passed}/{lighthouse.total} passed
-                </span>
-              </div>
-              {lighthouse.failures.length > 0 && (
-                <table className="status-table">
-                  <thead>
-                    <tr>
-                      <th>URL</th>
-                      <th>Audit</th>
-                      <th>Expected</th>
-                      <th>Actual</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lighthouse.failures.map((f, i) => (
-                      <tr key={`${f.url}-${f.auditId}-${i}`}>
-                        <td>{f.url}</td>
-                        <td>{f.auditId}</td>
-                        <td>{f.expected}</td>
-                        <td>{f.actual}</td>
+        {HAS_LIGHTHOUSE && (
+          <div className="group">
+            <h2>Lighthouse</h2>
+            {!lighthouse ? (
+              <p className="panel-intro">No .lighthouseci results yet — run Lighthouse.</p>
+            ) : (
+              <>
+                <div className={`banner ${lighthouse.failed === 0 ? 'banner-ok' : 'banner-warn'}`}>
+                  <strong>
+                    {lighthouse.failed === 0
+                      ? 'All assertions passed'
+                      : `${lighthouse.failed} assertion(s) failed`}
+                  </strong>
+                  <span className="summary">
+                    {lighthouse.passed}/{lighthouse.total} passed
+                  </span>
+                </div>
+                {lighthouse.failures.length > 0 && (
+                  <table className="status-table">
+                    <thead>
+                      <tr>
+                        <th>URL</th>
+                        <th>Audit</th>
+                        <th>Expected</th>
+                        <th>Actual</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </>
-          )}
-        </div>
-      )}
+                    </thead>
+                    <tbody>
+                      {lighthouse.failures.map((f, i) => (
+                        <tr key={`${f.url}-${f.auditId}-${i}`}>
+                          <td>{f.url}</td>
+                          <td>{f.auditId}</td>
+                          <td>{f.expected}</td>
+                          <td>{f.actual}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
-      {artifacts?.qaReportPath && <QaReportView path={artifacts.qaReportPath} title="QA agent report" />}
+        {artifacts?.qaReportPath && <QaReportView path={artifacts.qaReportPath} title="QA agent report" />}
 
-      {artifacts && (
-        <QaExtraArtifacts
-          declared={DECLARES_ARTIFACTS}
-          reports={artifacts.reports}
-          galleries={artifacts.galleries}
-        />
-      )}
+        {artifacts && (
+          <QaExtraArtifacts
+            declared={DECLARES_ARTIFACTS}
+            reports={artifacts.reports}
+            galleries={artifacts.galleries}
+          />
+        )}
+      </Fragment>
     </section>
   );
 }
