@@ -117,11 +117,23 @@ body {
 }
 
 .project-info {
+  /* The same row as .toolkit-info: the label on the left, "Change…" on the
+     right. Without the gap the two run together as "Project: FlavianChange…". */
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
   font-size: 12px;
   color: var(--text-dim);
   border-top: 1px solid var(--border);
   padding-top: 12px;
   word-break: break-word;
+}
+
+.project-info .link-btn {
+  padding: 0;
+  /* A long project name wraps; the button keeps its width. */
+  flex-shrink: 0;
 }
 
 .project-info .warn {
